@@ -185,12 +185,12 @@ const LEVEL_GAINS = {
     perception:[{ level: 1, rank: 2 }, { level: 7, rank: 3 }, { level: 17, rank: 4 }],
     classDC:   [{ level: 1, rank: 1 }, { level: 5, rank: 2 }, { level: 13, rank: 3 }, { level: 17, rank: 4 }]
   },
-  animist: { // TODO verify (PC2 War of Immortals)
-    fortitude: [{ level: 1, rank: 1 }, { level: 9, rank: 2 }, { level: 17, rank: 3 }],
-    reflex:    [{ level: 1, rank: 1 }, { level: 9, rank: 2 }, { level: 17, rank: 3 }],
-    will:      [{ level: 1, rank: 2 }, { level: 9, rank: 3 }, { level: 17, rank: 4 }],
-    perception:[{ level: 1, rank: 2 }, { level: 11, rank: 3 }],
-    classDC:   [{ level: 1, rank: 1 }, { level: 13, rank: 2 }],
+  animist: { // War of Immortals, p. 10 (https://2e.aonprd.com/Classes.aspx?ID=64)
+    fortitude: [{ level: 1, rank: 1 }, { level: 3, rank: 2 }],
+    reflex:    [{ level: 1, rank: 1 }, { level: 11, rank: 2 }],
+    will:      [{ level: 1, rank: 2 }, { level: 13, rank: 3 }],
+    perception:[{ level: 1, rank: 1 }, { level: 9, rank: 2 }],
+    classDC:   [{ level: 1, rank: 1 }],
     spellDC:   [{ level: 1, rank: 1 }, { level: 7, rank: 2 }, { level: 15, rank: 3 }, { level: 19, rank: 4 }]
   },
   exemplar: { // TODO verify (PC2 War of Immortals)
@@ -286,12 +286,53 @@ function getClassSlug(actor) {
   return String(slug).toLowerCase();
 }
 
-function readClassDCRank(actor) {
+function featChoice(feat, flag) {
+  return feat.flags?.system?.rulesSelections?.[flag]
+    ?? feat.flags?.pf2e?.rulesSelections?.[flag]
+    ?? feat.system?.rules?.find(r => r.key === "ChoiceSet" && r.flag === flag)?.selection;
+}
+
+// The class table alone is not a ceiling. PF2e 8.7.2 stores selected
+// increases as ChoiceSets and fixed archetype increases as subfeatures.
+function animistFeatRanks(actor, level) {
+  const ranks = {};
+  for (const feat of actor.itemTypes?.feat ?? []) {
+    const data = feat.system;
+    if (feat.suppressed || data?.level?.value > level || data?.level?.taken > level) continue;
+    const slug = feat.slug ?? data?.slug;
+    if (slug === "canny-acumen") {
+      const target = featChoice(feat, "cannyAcumen");
+      const stat = {
+        "system.perception.rank": "perception",
+        "system.saves.fortitude.rank": "fortitude",
+        "system.saves.reflex.rank": "reflex",
+        "system.saves.will.rank": "will"
+      }[target];
+      if (stat) ranks[stat] = Math.max(ranks[stat] ?? 0, level >= 17 ? 3 : 2);
+    } else if (level >= 12 && slug === "perfections-path") {
+      const save = featChoice(feat, "save");
+      if (["fortitude", "reflex", "will"].includes(save)) ranks[save] = 3;
+    } else if (level >= 12 && data?.category === "class") {
+      // Master Spotter, Evasiveness, etc. Never use class features here:
+      // an early or misplaced feature is precisely what the audit should catch.
+      const grants = data.subfeatures?.proficiencies;
+      if (!grants) continue;
+      for (const stat of ["perception", "fortitude", "reflex", "will"]) {
+        if (grants[stat]?.rank === 3) ranks[stat] = 3;
+      }
+    }
+  }
+  return ranks;
+}
+
+function readClassDCRank(actor, slug) {
   const a = actor.classDC?.rank;
   if (typeof a === "number") return a;
   const b = actor.system?.proficiencies?.classDC?.rank;
   if (typeof b === "number") return b;
   const c = actor.system?.proficiencies?.classDCs;
+  // An archetype's higher DC is not the Animist's own class DC.
+  if (slug === "animist") return c?.animist?.rank ?? null;
   if (c && typeof c === "object") {
     const vals = Object.values(c).map((e) => e?.rank).filter((n) => typeof n === "number");
     if (vals.length > 0) return Math.max(...vals);
@@ -306,16 +347,18 @@ function checkClassProgression(actor, issues) {
   if (!table) return;
   const level = Number(actor.system?.details?.level?.value ?? 0) || 0;
 
+  const featRanks = slug === "animist" ? animistFeatRanks(actor, level) : null;
+  const expected = stat => Math.max(expectedRankAtLevel(table[stat], level), featRanks?.[stat] ?? 0);
   const saves = actor.system?.saves ?? {};
-  compareRank(STAT_LABELS.fortitude, saves.fortitude?.rank, expectedRankAtLevel(table.fortitude, level), level, issues);
-  compareRank(STAT_LABELS.reflex,    saves.reflex?.rank,    expectedRankAtLevel(table.reflex,    level), level, issues);
-  compareRank(STAT_LABELS.will,      saves.will?.rank,      expectedRankAtLevel(table.will,      level), level, issues);
+  for (const stat of ["fortitude", "reflex", "will"]) {
+    compareRank(STAT_LABELS[stat], saves[stat]?.rank, expected(stat), level, issues);
+  }
 
   const perceptionRank = actor.system?.perception?.rank ?? actor.perception?.rank;
-  compareRank(STAT_LABELS.perception, perceptionRank, expectedRankAtLevel(table.perception, level), level, issues);
+  compareRank(STAT_LABELS.perception, perceptionRank, expected("perception"), level, issues);
 
   if (table.classDC) {
-    const classDCRank = readClassDCRank(actor);
+    const classDCRank = readClassDCRank(actor, slug);
     if (classDCRank !== null) {
       compareRank(STAT_LABELS.classDC, classDCRank, expectedRankAtLevel(table.classDC, level), level, issues);
     }

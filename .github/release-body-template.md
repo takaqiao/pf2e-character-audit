@@ -21,6 +21,8 @@ Four entry points: character sheet header, party sheet header, Actors directory 
 
 ## Changes
 
-Remove the Foundry core upper-version installation limit. Minimum and verified versions and PF2e requirements remain unchanged.
+- Correct the [Animist Perception warning](https://github.com/takaqiao/pf2e-character-audit/issues/1). The class grants trained Perception at level 1 and expert at level 9. No character sheet edits are needed.
+- Correct the Animist's save and class DC checks. The audit now recognizes additional ranks from feats such as Canny Acumen and Master Spotter.
+- Align the API and report version with the installed module.
 
-Retain the deployed character-check fixes and Chinese name parsing improvements.
+Verified in Foundry 14.371 with PF2e 8.7.2 across levels 1–20.

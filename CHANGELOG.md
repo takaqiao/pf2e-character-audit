@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.29] - 2026-12-21
+- Correct the Animist's Perception progression in [issue #1](https://github.com/takaqiao/pf2e-character-audit/issues/1). Animists start trained, reach expert at level 9, and gain no further Perception increase from their class.
+- Check Animist Fortitude, Reflex, Will, and class DC against their actual class grants. Account for selected increases from Canny Acumen and Perfection's Path and for fixed mastery grants such as Master Spotter.
+- Keep the audit report and API version in sync with the module manifest.
+
 ## [0.1.27] - 2026-05-12
 - Story / access clauses (`member of <Org>`, `from <Region>`, `citizen of`, `成员`, `公民`, etc.) skipped from mechanical verification per PF2e RAW (GM-discretion, not auditable).
 - Class HP-restriction clause (Barbarian Resiliency etc.): parses `每级生命值不超过 N` and the literal-translated `per level HP no more than N`; reads class base HP via `attributes.classhp` → `class.hpPerLevel` → `class.system.hp`.

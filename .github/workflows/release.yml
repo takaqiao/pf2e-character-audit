@@ -44,12 +44,20 @@ jobs:
           fi
           echo "download URL ok: $DOWNLOAD"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run regression tests
+        run: node --test --test-reporter=tap tests/*.test.mjs
+
       - name: Build module zip
         run: |
           ZIP_NAME="${{ steps.version.outputs.zip_name }}"
           zip -r "$ZIP_NAME" . \
             -x ".git/*" \
             -x ".github/*" \
+            -x "tests/*" \
             -x ".gitignore" \
             -x "RELEASE_PROCESS.md" \
             -x "README.md" \
@@ -115,8 +123,13 @@ jobs:
 
           echo "Posting to Foundry packages API..."
           RESP=$(curl -sS --fail-with-body \
+            -A "PF2e-Character-Audit-Release/$VERSION (https://github.com/${{ github.repository }})" \
             -X POST https://foundryvtt.com/_api/packages/release_version/ \
             -H "Content-Type: application/json" \
             -H "Authorization: ${FOUNDRY_RELEASE_TOKEN}" \
-            -d "$BODY")
+            -d "$BODY") || {
+              echo "::error::Foundry registry rejected the release request or could not be reached."
+              jq -r '.. | objects | .code? // empty | strings | select(test("^[a-z_]{1,40}$"))' <<<"$RESP" || true
+              exit 1
+            }
           echo "Foundry API response: $RESP"
